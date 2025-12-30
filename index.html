@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>即時預覽 HTML 編輯器</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --border: #334155;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            padding: 1rem 2rem;
+            background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 1.25rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent), #818cf8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .actions {
+            display: flex;
+            gap: 1rem;
+        }
+
+        button {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            border: none;
+            background-color: var(--accent);
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.secondary {
+            background-color: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+
+        button.secondary:hover {
+            background-color: var(--border);
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .editor-section {
+            width: 50%;
+            /* 初始寬度 */
+            min-width: 100px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .resizer {
+            width: 8px;
+            cursor: col-resize;
+            background-color: var(--bg-color);
+            border-left: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            transition: background-color 0.2s;
+            z-index: 5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .resizer:hover,
+        .resizer.dragging {
+            background-color: var(--accent);
+        }
+
+        .resizer::after {
+            content: "";
+            width: 2px;
+            height: 30px;
+            background-color: var(--border);
+            border-radius: 1px;
+        }
+
+        .preview-section {
+            flex: 1;
+            min-width: 100px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* 拖曳時防止 iframe 攔截內容 */
+        .dragging-active iframe {
+            pointer-events: none;
+        }
+
+        .section-label {
+            padding: 0.5rem 1rem;
+            background-color: rgba(15, 23, 42, 0.5);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .label-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-sm {
+            padding: 0.4rem 0.8rem;
+            font-size: 1.4rem;
+            font-weight: bold;
+            border-radius: 0.4rem;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border);
+            color: #f8fafc;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-sm:hover {
+            color: var(--accent);
+            border-color: var(--accent);
+            background-color: rgba(56, 189, 248, 0.1);
+        }
+
+        .search-container {
+            padding: 0.5rem 1rem;
+            background-color: #1e293b;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .search-container input {
+            background: #0d1117;
+            border: 1px solid var(--border);
+            color: #e6edf3;
+            padding: 0.4rem 0.7rem;
+            border-radius: 0.25rem;
+            flex: 1;
+            font-size: 0.9rem;
+            outline: none;
+        }
+
+        .search-container input:focus {
+            border-color: var(--accent);
+        }
+
+        .search-btn {
+            padding: 0.4rem 0.6rem;
+            font-size: 0.8rem;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            border-radius: 0.25rem;
+            cursor: pointer;
+        }
+
+        .search-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        #search-count {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            min-width: 50px;
+            text-align: center;
+        }
+
+        textarea {
+            flex: 1;
+            background-color: #0d1117;
+            color: #e6edf3;
+            border: none;
+            padding: 1.5rem;
+            font-family: 'Fira Code', 'Cascadia Code', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+        }
+
+        iframe {
+            flex: 1;
+            border: none;
+            background-color: white;
+        }
+
+        /* Fullscreen Preview Styling */
+        #preview-container:fullscreen {
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">HTML LIVE EDITOR 網頁預覽編輯器</div>
+        <div class="actions">
+            <button onclick="toggleFullScreen()" class="secondary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path
+                        d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3">
+                    </path>
+                </svg>
+                全螢幕預覽
+            </button>
+            <button onclick="downloadHTML()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3"></path>
+                </svg>
+                下載 HTML
+            </button>
+        </div>
+    </header>
+
+    <main id="container-main">
+        <div class="editor-section" id="editor-side">
+            <div class="section-label">
+                <span>代碼編輯 (HTML/CSS)</span>
+                <div class="label-actions">
+                    <button class="btn-sm" onclick="triggerFileInput()">開啟檔案</button>
+                    <button class="btn-sm" onclick="pasteContent()">貼上</button>
+                    <button class="btn-sm" onclick="clearAll()">全部刪除</button>
+                    <input type="file" id="file-input" accept=".html" style="display: none;"
+                        onchange="handleFileSelect(event)">
+                </div>
+            </div>
+            <div class="search-container">
+                <input type="text" id="find-input" placeholder="搜尋代碼..." onkeydown="if(event.key==='Enter') findNext()">
+                <button class="search-btn" onclick="findNext()">↓ 下一個</button>
+                <button class="search-btn" onclick="findPrev()">↑ 上一個</button>
+                <div id="search-count">0/0</div>
+            </div>
+            <textarea id="code-input" placeholder="請在此輸入或貼上 HTML 程式碼..." spellcheck="false"></textarea>
+        </div>
+
+        <div class="resizer" id="drag-bar"></div>
+
+        <div class="preview-section" id="preview-container">
+            <div class="section-label">即時預覽</div>
+            <iframe id="preview-frame"></iframe>
+        </div>
+    </main>
+
+    <script>
+        const input = document.getElementById('code-input');
+        const preview = document.getElementById('preview-frame');
+        const container = document.getElementById('preview-container');
+
+        // 初始化預覽內容
+        const initialContent = `<!DOCTYPE html>
+<html>
+<head>
+    <title>我的網頁</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background-color: #f0f9ff; }
+        .card { padding: 2rem; background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); text-align: center; }
+        h1 { color: #0284c7; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>你好，世界！</h1>
+        <p>在左側編輯器修改代碼，這裡會即時更新。</p>
+    </div>
+</body>
+</html>`;
+
+        input.value = initialContent;
+        updatePreview();
+
+        // 即時預覽更新
+        input.addEventListener('input', updatePreview);
+
+        function updatePreview() {
+            preview.srcdoc = input.value;
+        }
+
+        // 全部刪除
+        function clearAll() {
+            if (confirm('確定要刪除所有代碼嗎？')) {
+                input.value = '';
+                updatePreview();
+            }
+        }
+
+        // 貼上
+        async function pasteContent() {
+            try {
+                const text = await navigator.clipboard.readText();
+                if (text) {
+                    input.value = text;
+                    updatePreview();
+                }
+            } catch (err) {
+                alert('無法自動讀取剪貼簿，請使用 Ctrl+V 貼上。');
+            }
+        }
+
+        // 觸發隱藏的檔案選擇器
+        function triggerFileInput() {
+            document.getElementById('file-input').click();
+        }
+
+        // 讀取並處理選擇的檔案
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const content = e.target.result;
+                input.value = content;
+                updatePreview();
+                // 重置檔案選取器，以便下次選取相同檔案時也能觸發 onchange
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // 全螢幕功能
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                container.requestFullscreen().catch(err => {
+                    alert(`無法進入全螢幕模式: ${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        // 下載功能
+        function downloadHTML() {
+            const code = input.value;
+
+            // 嘗試從 HTML 中抓取 <title>
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(code, 'text/html');
+            let fileName = doc.title || 'web_preview';
+
+            // 移除不合法的檔名序列
+            fileName = fileName.replace(/[\\/:*?"<>|]/g, '_').trim();
+            fileName += '.html';
+
+            const blob = new Blob([code], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // 分隔線拖曳邏輯
+        const resizer = document.getElementById('drag-bar');
+        const editorSide = document.getElementById('editor-side');
+        const mainContainer = document.getElementById('container-main');
+
+        resizer.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            document.body.classList.add('dragging-active');
+            resizer.classList.add('dragging');
+
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', stopResize);
+        });
+
+        function handleMouseMove(e) {
+            const containerRect = mainContainer.getBoundingClientRect();
+            let newWidth = e.clientX - containerRect.left;
+
+            // 限制最小與最大寬度
+            const minWidth = 100;
+            const maxWidth = containerRect.width - 100;
+
+            if (newWidth < minWidth) newWidth = minWidth;
+            if (newWidth > maxWidth) newWidth = maxWidth;
+
+            editorSide.style.width = newWidth + 'px';
+        }
+
+        function stopResize() {
+            document.body.classList.remove('dragging-active');
+            resizer.classList.remove('dragging');
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', stopResize);
+        }
+
+        // 搜尋功能
+        let searchResults = [];
+        let currentSearchIndex = -1;
+
+        function updateSearch() {
+            const query = document.getElementById('find-input').value;
+            const text = input.value;
+            searchResults = [];
+            currentSearchIndex = -1;
+
+            if (query) {
+                let index = text.indexOf(query);
+                while (index !== -1) {
+                    searchResults.push(index);
+                    index = text.indexOf(query, index + query.length);
+                }
+            }
+            updateSearchUI();
+        }
+
+        function updateSearchUI() {
+            const countDisplay = document.getElementById('search-count');
+            if (searchResults.length === 0) {
+                countDisplay.innerText = '0/0';
+            } else {
+                countDisplay.innerText = `${currentSearchIndex + 1}/${searchResults.length}`;
+            }
+        }
+
+        function findNext() {
+            const query = document.getElementById('find-input').value;
+            if (!query) return;
+
+            updateSearch();
+            if (searchResults.length === 0) return;
+
+            currentSearchIndex = (currentSearchIndex + 1) % searchResults.length;
+            highlightResult(query);
+        }
+
+        function findPrev() {
+            const query = document.getElementById('find-input').value;
+            if (!query) return;
+
+            updateSearch();
+            if (searchResults.length === 0) return;
+
+            currentSearchIndex = (currentSearchIndex - 1 + searchResults.length) % searchResults.length;
+            highlightResult(query);
+        }
+
+        function highlightResult(query) {
+            const start = searchResults[currentSearchIndex];
+            const end = start + query.length;
+            input.focus();
+            input.setSelectionRange(start, end);
+
+            // 捲動到目標位置
+            const lineHeight = 1.6 * 14; // 符合 CSS line-height 和 font-size
+            const textBefore = input.value.substring(0, start);
+            const linesBefore = textBefore.split('\n').length;
+            input.scrollTop = (linesBefore - 5) * lineHeight;
+
+            updateSearchUI();
+        }
+
+        document.getElementById('find-input').addEventListener('input', updateSearch);
+    </script>
+
+</body>
+
+</html>
